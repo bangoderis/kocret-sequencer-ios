@@ -1,0 +1,76 @@
+name: Build Native iOS ZIP
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Auto-unzip uploaded project ZIP (if present)
+        run: |
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found ZIP: $ZIP_FILE — extracting automatically..."
+            unzip -o "$ZIP_FILE" -d .
+          else
+            echo "No ZIP file found in root; using existing repo files."
+          fi
+
+      - name: Fetch Official ONNX Runtime iOS XCFramework (NuGet)
+        run: |
+          mkdir -p Vendor/tmp
+          curl -fsSL \
+            "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.21.0/microsoft.ml.onnxruntime.1.21.0.nupkg" \
+            -o Vendor/tmp/ort.nupkg
+          unzip -qo Vendor/tmp/ort.nupkg "runtimes/ios/native/onnxruntime.xcframework.zip" -d Vendor/tmp
+          unzip -qo Vendor/tmp/runtimes/ios/native/onnxruntime.xcframework.zip -d Vendor
+          rm -rf Vendor/tmp
+          ls -la Vendor/onnxruntime.xcframework
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned Release .app
+        run: |
+          xcodebuild \
+            -project KocretSequencer.xcodeproj \
+            -scheme KocretSequencer \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            clean build
+
+      - name: Package app as ZIP
+        run: |
+          rm -rf Kocret-Sequencer-iOS.zip
+          cd build/Build/Products/Release-iphoneos
+          zip -r -y "$GITHUB_WORKSPACE/Kocret-Sequencer-iOS.zip" KocretSequencer.app
+          cd "$GITHUB_WORKSPACE"
+          ls -lh Kocret-Sequencer-iOS.zip
+
+      - name: Upload ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kocret-Sequencer-iOS
+          path: Kocret-Sequencer-iOS.zip
+
+      - name: Publish GitHub Release (on tag push v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Kocret-Sequencer-iOS.zip
