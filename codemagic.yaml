@@ -39,18 +39,20 @@ workflows:
             -scheme KocretSequencer \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
             clean build
 
-      - name: Package app as ZIP
+      - name: Package Payload app as ZIP (rename .zip -> .ipa for TrollStore)
         script: |
-          rm -rf Kocret-Sequencer-iOS.zip
-          cd build/Build/Products/Release-iphoneos
-          zip -r -y "$CM_BUILD_DIR/Kocret-Sequencer-iOS.zip" KocretSequencer.app
-          cd "$CM_BUILD_DIR"
+          rm -rf Payload Kocret-Sequencer-iOS.zip
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/KocretSequencer.app Payload/
+          zip -r -y Kocret-Sequencer-iOS.zip Payload
           ls -lh Kocret-Sequencer-iOS.zip
 
     artifacts:
