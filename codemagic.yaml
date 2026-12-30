@@ -1,0 +1,57 @@
+workflows:
+  kocret-sequencer-ios:
+    name: Kocret Sequencer iOS (Unsigned IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Auto-unzip uploaded project ZIP (if present)
+        script: |
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found ZIP: $ZIP_FILE — extracting automatically..."
+            unzip -o "$ZIP_FILE" -d .
+          else
+            echo "No ZIP file found in root; using existing repo files."
+          fi
+
+      - name: Fetch Official ONNX Runtime iOS XCFramework (NuGet)
+        script: |
+          mkdir -p Vendor/tmp
+          curl -fsSL \
+            "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.21.0/microsoft.ml.onnxruntime.1.21.0.nupkg" \
+            -o Vendor/tmp/ort.nupkg
+          unzip -qo Vendor/tmp/ort.nupkg "runtimes/ios/native/onnxruntime.xcframework.zip" -d Vendor/tmp
+          unzip -qo Vendor/tmp/runtimes/ios/native/onnxruntime.xcframework.zip -d Vendor
+          rm -rf Vendor/tmp
+          ls -la Vendor/onnxruntime.xcframework
+
+      - name: Install XcodeGen & generate Xcode project
+        script: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+
+      - name: Build unsigned Release .app
+        script: |
+          xcodebuild \
+            -project KocretSequencer.xcodeproj \
+            -scheme KocretSequencer \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package unsigned IPA
+        script: |
+          rm -rf Payload Kocret-Sequencer-iOS.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/KocretSequencer.app Payload/
+          zip -r -y Kocret-Sequencer-iOS.ipa Payload
+          ls -lh Kocret-Sequencer-iOS.ipa
+
+    artifacts:
+      - Kocret-Sequencer-iOS.ipa
