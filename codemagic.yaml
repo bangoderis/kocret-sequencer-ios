@@ -1,6 +1,6 @@
 workflows:
   kocret-sequencer-ios:
-    name: Kocret Sequencer iOS (Unsigned IPA)
+    name: Kocret Sequencer iOS (ZIP)
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -45,13 +45,13 @@ workflows:
             CODE_SIGN_IDENTITY="" \
             clean build
 
-      - name: Package unsigned IPA
+      - name: Package app as ZIP
         script: |
-          rm -rf Payload Kocret-Sequencer-iOS.ipa
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/KocretSequencer.app Payload/
-          zip -r -y Kocret-Sequencer-iOS.ipa Payload
-          ls -lh Kocret-Sequencer-iOS.ipa
+          rm -rf Kocret-Sequencer-iOS.zip
+          cd build/Build/Products/Release-iphoneos
+          zip -r -y "$CM_BUILD_DIR/Kocret-Sequencer-iOS.zip" KocretSequencer.app
+          cd "$CM_BUILD_DIR"
+          ls -lh Kocret-Sequencer-iOS.zip
 
     artifacts:
-      - Kocret-Sequencer-iOS.ipa
+      - Kocret-Sequencer-iOS.zip
